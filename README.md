@@ -1,6 +1,6 @@
 # Loja Web — E-commerce com PostgreSQL, Filters e Listeners
 
-**Aluno:** _[coloque seu nome aqui]_
+**Aluno:** João Gabriel Sousa Carvalho
 **Disciplina:** Programação para Web I
 
 ## Descrição
