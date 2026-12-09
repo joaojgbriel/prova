@@ -1,137 +1,63 @@
-# Loja Web — E-commerce com PostgreSQL, Filters e Listeners
+# Loja Web
 
 **Aluno:** João Gabriel Sousa Carvalho
 **Disciplina:** Programação para Web I
 
-## Descrição
+Continuação da loja que fizemos nas atividades anteriores. Agora os usuários, os produtos e os pedidos ficam no PostgreSQL. O carrinho e o usuário logado continuam na sessão.
 
-Loja virtual em Java Web (Servlets, JSP, EL/JSTL e JDBC) que:
+Nessa etapa eu adicionei:
 
-- busca **usuários** e **produtos** no **PostgreSQL** através de DAOs (`UsuarioDAO`, `ProdutoDAO`);
-- mantém o usuário logado (`usuarioLogado`) e o **carrinho** (`carrinho`) na `HttpSession`;
-- protege as páginas da loja com um **Servlet Filter** de autenticação;
-- usa **Listeners** para registrar a hora de início da aplicação e contar as sessões ativas;
-- permite **fechar o pedido**: grava `pedido` e `pedido_item` em uma única **transação JDBC**.
+- os DAOs de usuário, produto e pedido;
+- um filtro de UTF-8 e um filtro de login, que bloqueia as páginas da loja para quem não entrou;
+- um listener que guarda a hora em que a aplicação iniciou e testa o banco, e outro que conta as sessões ativas;
+- a tela de checkout e a gravação do pedido, com commit/rollback.
 
-## Como executar no GitHub Codespaces
+## Como rodar no Codespaces
 
-O projeto tem a pasta `.devcontainer`, que sobe dois contêineres:
-
-| Contêiner | O que tem |
-|---|---|
-| `app` | Java 17 + Maven (onde o código roda) |
-| `db` | PostgreSQL 16 (banco `lojaweb`, usuário `lojaweb`, senha `lojaweb123`) |
-
-1. No repositório do GitHub: **Code → Codespaces → Create codespace on main**.
-   O PostgreSQL já é iniciado automaticamente junto com o Codespace.
-2. No terminal do Codespace, compile e inicie a aplicação:
+1. No GitHub, vá em **Code → Codespaces → Create codespace on main**. O PostgreSQL já sobe junto, por causa da pasta `.devcontainer`.
+2. No terminal:
    ```bash
-   mvn clean package
    mvn jetty:run
    ```
-   Na inicialização, o `AplicacaoListener` testa a conexão com o banco, cria as tabelas
-   (`schema.sql`) e insere os dados iniciais (`data.sql`) na primeira execução.
-3. Na aba **PORTS**, clique com o botão direito na porta **8080** → **Port Visibility → Public**.
-4. Abra o endereço da porta 8080 (termina em `.app.github.dev`).
+3. Na aba **PORTS**, deixe a porta **8080** como **Public**.
+4. Abra o link da porta 8080.
 
-> Se você já tinha um Codespace aberto antes da pasta `.devcontainer` ser alterada, use
-> **Ctrl+Shift+P → Codespaces: Rebuild Container** para o PostgreSQL ser criado.
+As tabelas e os produtos são criados sozinhos na primeira vez que a aplicação sobe.
 
-Para conferir o banco pelo terminal:
+## Login para teste
+
+- carlos@email.com / 123456
+- ana@email.com / 123456
+
+O usuário inativo@email.com existe, mas está com `ativo = false`, então o login dele não funciona.
+
+## Endpoints
+
+| URL | Para que serve |
+|---|---|
+| `/` | página inicial (pública) |
+| `/login` e `/logout` | entrar e sair |
+| `/produtos` | lista de produtos |
+| `/carrinho` | carrinho da sessão |
+| `/checkout` | conferir o pedido antes de confirmar |
+| `/pedidos` | confirma o pedido (POST) e mostra meus pedidos (GET) |
+
+`/produtos`, `/carrinho`, `/checkout` e `/pedidos` precisam de login. Sem login, o filtro manda para `/login`.
+
+## Testando o fechamento do pedido
+
+1. Entre com o Carlos.
+2. Adicione alguns produtos ao carrinho.
+3. No carrinho, clique em **Finalizar compra**.
+4. Confira os dados e clique em **Confirmar pedido**.
+5. Vai aparecer a mensagem de pedido confirmado, e o carrinho fica vazio.
+
+Para ver no banco:
 
 ```bash
-psql -h localhost -U lojaweb -d lojaweb   # senha: lojaweb123
+psql -h localhost -U lojaweb -d lojaweb
+SELECT * FROM pedido;
+SELECT * FROM pedido_item;
 ```
 
-## Credenciais de teste
-
-| E-mail | Senha | Situação |
-|---|---|---|
-| carlos@email.com | 123456 | ativo |
-| ana@email.com | 123456 | ativo |
-| inativo@email.com | 123456 | inativo (não consegue entrar) |
-
-## Endpoints principais
-
-| Método | URL | Acesso | O que faz |
-|---|---|---|---|
-| GET | `/` | público | Página principal ("Olá, nome", início da aplicação e sessões ativas) |
-| GET / POST | `/login` | público | Formulário de login / autenticação no banco |
-| GET | `/logout` | — | Invalida a sessão |
-| GET | `/produtos` | protegido | Lista os produtos do PostgreSQL |
-| GET | `/carrinho` | protegido | Mostra o carrinho da sessão |
-| POST | `/carrinho/itens` | protegido | Adiciona um produto ao carrinho |
-| DELETE | `/carrinho/itens?id={id}` | protegido | Remove um item |
-| DELETE | `/carrinho` | protegido | Limpa o carrinho |
-| GET | `/checkout` | protegido | Confere cliente, itens, subtotais e total |
-| POST | `/pedidos` | protegido | Grava o pedido e os itens (transação) |
-| GET | `/pedidos` | protegido | Confirmação e lista de pedidos do usuário |
-| GET | `/assets/*` | público | CSS |
-
-## Estrutura
-
-```
-dao/         ConnectionFactory, UsuarioDAO, ProdutoDAO, PedidoDAO
-filter/      EncodingFilter, AutenticacaoFilter      (ordem definida no web.xml)
-listener/    AplicacaoListener (ServletContextListener), SessaoListener (HttpSessionListener)
-model/       Usuario, Produto, ItemCarrinho, Pedido
-servlet/     Login, Logout, Produto, Carrinho, CarrinhoItem, Checkout, Pedido
-```
-
-### Banco de dados
-
-```
-usuario     (id, nome, email, senha, ativo)
-produto     (id, nome, descricao, preco, ativo, icone)
-pedido      (id, usuario_id -> usuario, data_hora, total)
-pedido_item (id, pedido_id -> pedido, produto_id -> produto, quantidade, preco_unitario)
-```
-
-### Filtros
-
-```
-EncodingFilter  (/*)  ->  AutenticacaoFilter  ->  Servlet
-```
-
-- **EncodingFilter:** configura UTF-8 na requisição e na resposta.
-- **AutenticacaoFilter:** em `/produtos`, `/carrinho`, `/carrinho/*`, `/checkout` e `/pedidos`, obtém a sessão
-  com `getSession(false)`, verifica `usuarioLogado` e chama `chain.doFilter(...)` ou redireciona para `/login`.
-  `/`, `/login` e `/assets/*` não passam por ele.
-
-### Listeners
-
-- **AplicacaoListener:** ao iniciar, grava `inicioAplicacao` no `ServletContext`, testa a conexão com o
-  PostgreSQL e prepara as tabelas.
-- **SessaoListener:** mantém `sessoesAtivas` no `ServletContext` com um `AtomicInteger`
-  (incremento e decremento atômicos, seguros com várias sessões ao mesmo tempo).
-
-## Como testar o fechamento do pedido
-
-1. Acesse `/produtos` sem login → você é redirecionado para `/login`.
-2. Entre com `carlos@email.com` / `123456`.
-3. Em **Produtos**, adicione alguns itens (adicione o mesmo produto duas vezes para ver a quantidade 2).
-4. Em **Carrinho**, clique em **Finalizar compra** → `GET /checkout`.
-5. Confira nome, e-mail, itens, quantidades, subtotais e total. Clique em **Confirmar pedido** → `POST /pedidos`.
-6. A página **Meus pedidos** mostra a confirmação e o carrinho fica vazio.
-7. Confira no banco:
-   ```bash
-   psql -h localhost -U lojaweb -d lojaweb -c "SELECT * FROM pedido;" -c "SELECT * FROM pedido_item;"
-   ```
-
-Em caso de erro na gravação, o `PedidoDAO` executa `rollback()`, nada é gravado e o carrinho continua na sessão.
-
-## Testes obrigatórios
-
-| Teste | Como fazer | Resultado esperado |
-|---|---|---|
-| Login válido | `carlos@email.com` / `123456` | Vai para a página principal com "Olá, Carlos Lima!" |
-| Login inválido | senha errada ou `inativo@email.com` | Mensagem "E-mail ou senha inválida." |
-| Produtos do banco | `/produtos` | 5 produtos vindos da tabela `produto` |
-| Recurso protegido sem login | `/produtos`, `/carrinho`, `/checkout` ou `/pedidos` em janela anônima | Redireciona para `/login` |
-| Carrinho | Adicionar produtos | Itens e contador atualizados |
-| Checkout | Finalizar compra | Dados do usuário e do carrinho corretos |
-| Pedido | Confirmar pedido | Registros em `pedido` e `pedido_item` |
-| Carrinho após sucesso | Abrir `/carrinho` | Vazio |
-| Logout | Sair e acessar `/produtos` | Sessão invalidada, volta para `/login` |
-| Contador de sessões | Abrir em janela anônima / sair | "Sessões ativas" sobe e desce no rodapé |
-| `/assets/*` público | Abrir `/assets/css/style.css` sem login | CSS carrega normalmente |
+A senha do banco é `lojaweb123`.
